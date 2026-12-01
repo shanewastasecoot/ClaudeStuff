@@ -15,6 +15,8 @@ const PCE_URL = 'https://www.pcexpress.ca';
 
 let _browser = null;
 let _context = null;
+// Lock prevents concurrent ensureLoggedIn calls from racing on a fresh session
+let _loginInProgress = null;
 
 async function getBrowser() {
   if (!_browser) {
@@ -29,16 +31,24 @@ async function getBrowser() {
 async function getContext() {
   if (_context) return _context;
 
-  const browser = await getBrowser();
-  const storageState = fs.existsSync(SESSION_FILE) ? SESSION_FILE : undefined;
+  let browser;
+  try {
+    browser = await getBrowser();
+    const storageState = fs.existsSync(SESSION_FILE) ? SESSION_FILE : undefined;
 
-  _context = await browser.newContext({
-    storageState,
-    userAgent:
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    viewport: { width: 1280, height: 900 },
-    locale: 'en-CA',
-  });
+    _context = await browser.newContext({
+      storageState,
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      viewport: { width: 1280, height: 900 },
+      locale: 'en-CA',
+    });
+  } catch (err) {
+    // Reset so the next call can retry from scratch
+    _browser = null;
+    _context = null;
+    throw err;
+  }
 
   return _context;
 }
@@ -58,26 +68,30 @@ function debugScreenshot(page, label) {
 }
 
 async function ensureLoggedIn(page) {
+  // Serialize logins — if another page is mid-login, wait for it to finish
+  if (_loginInProgress) {
+    await _loginInProgress.catch(() => {});
+  }
+
   await page.goto(PCE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(2000);
 
-  // Detect if already logged in by looking for account/profile indicators
-  const accountMenu = page.locator(
-    '[data-testid="account-menu"], [aria-label*="account" i], [aria-label*="profile" i], .account-menu, .user-menu'
-  );
+  // Detect if already logged in: sign-in link absent = logged in
   const signInLink = page.locator(
     'a[href*="sign-in"], button:has-text("Sign In"), [data-testid="sign-in"]'
   ).first();
+  const signInVisible = await signInLink.isVisible({ timeout: 3000 }).catch(() => false);
 
-  const alreadyLoggedIn = (await accountMenu.count()) > 0 && !(await signInLink.isVisible().catch(() => false));
-
-  if (alreadyLoggedIn) {
+  if (!signInVisible) {
     console.log('[PCE] Already logged in');
     return;
   }
 
   console.log('[PCE] Logging in…');
   await debugScreenshot(page, 'before-login');
+
+  let _loginResolve, _loginReject;
+  _loginInProgress = new Promise((res, rej) => { _loginResolve = res; _loginReject = rej; });
 
   // Navigate to sign-in page
   if (await signInLink.isVisible({ timeout: 5000 }).catch(() => false)) {
@@ -130,24 +144,38 @@ async function ensureLoggedIn(page) {
   // Check for CAPTCHA or unexpected page
   const url = page.url();
   if (url.includes('sign-in') || url.includes('login')) {
-    throw new Error(
+    const err = new Error(
       'Login failed — still on sign-in page. Check PCE_EMAIL/PCE_PASSWORD in .env, or set PCE_HEADED=true to debug visually.'
     );
+    _loginInProgress = null;
+    if (_loginReject) _loginReject(err);
+    throw err;
   }
 
   await saveSession();
+  _loginInProgress = null;
+  if (_loginResolve) _loginResolve();
   console.log('[PCE] Logged in successfully');
 }
 
 /**
  * Searches for itemName on PC Express and adds the first result to the cart.
- * Returns { productName, quantity } on success.
+ * Returns { productName } on success. Rejects after 90 seconds total.
  */
 async function addToCart(itemName) {
   if (!process.env.PCE_EMAIL || !process.env.PCE_PASSWORD) {
     throw new Error('PCE_EMAIL and PCE_PASSWORD must be set in .env');
   }
 
+  const timeoutMs = 90_000;
+  const deadline = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error(`Timed out adding "${itemName}" to cart after 90s`)), timeoutMs)
+  );
+
+  return Promise.race([_addToCartInner(itemName), deadline]);
+}
+
+async function _addToCartInner(itemName) {
   const context = await getContext();
   const page = await context.newPage();
 
@@ -169,10 +197,13 @@ async function addToCart(itemName) {
     await page.waitForTimeout(1500);
     await debugScreenshot(page, `search-${itemName.replace(/\s+/g, '-')}`);
 
-    // Find first "Add to Cart" button on a product card (not in ads/banners)
+    // Find first "Add to Cart" button on a product card.
+    // Avoid the overly broad aria-label*="Add" which matches wishlist/filter buttons.
     const addButton = page
       .locator(
-        'button:has-text("Add to Cart"), button[aria-label*="Add" i], [data-testid*="add-to-cart"]'
+        'button:has-text("Add to Cart"), button:has-text("Add to cart"), ' +
+        '[data-testid*="add-to-cart"], [data-testid*="addToCart"], ' +
+        'button[aria-label*="Add to cart" i], button[aria-label*="Add to Cart" i]'
       )
       .first();
 

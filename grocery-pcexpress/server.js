@@ -13,15 +13,22 @@ const clients = new Set();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ── Persistence ──────────────────────────────────────────────────────────────
+// ── Persistence — in-memory with disk flush ───────────────────────────────────
+// Keeping items in memory avoids concurrent-write races when multiple syncs run.
 
-function loadItems() {
+let _items = (() => {
   if (!fs.existsSync(DATA_FILE)) return [];
   try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { return []; }
+})();
+
+function loadItems() {
+  return _items;
 }
 
 function saveItems(items) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(items, null, 2));
+  _items = items;
+  // Fire-and-forget async write to avoid blocking the event loop
+  fs.writeFile(DATA_FILE, JSON.stringify(items, null, 2), () => {});
 }
 
 // ── Real-time push ────────────────────────────────────────────────────────────
@@ -78,7 +85,9 @@ app.patch('/api/items/:id', (req, res) => {
   const items = loadItems();
   const item = items.find(i => i.id === req.params.id);
   if (!item) return res.status(404).json({ error: 'Not found' });
-  Object.assign(item, req.body);
+  // Whitelist mutable fields — never let the client set syncStatus/id directly
+  if (req.body.checked !== undefined) item.checked = !!req.body.checked;
+  if (req.body.name !== undefined) item.name = String(req.body.name).trim() || item.name;
   saveItems(items);
   broadcast('item-updated', item);
   res.json(item);

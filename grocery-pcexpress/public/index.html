@@ -562,7 +562,7 @@ function connectSSE() {
   es.addEventListener('item-added',   e => { const d = JSON.parse(e.data); items.push(d); renderList(); });
   es.addEventListener('item-updated', e => patchItem(JSON.parse(e.data)));
   es.addEventListener('item-deleted', e => { const { id } = JSON.parse(e.data); items = items.filter(i => i.id !== id); renderList(); });
-  es.onerror = () => setTimeout(connectSSE, 3000);
+  es.onerror = () => { es.close(); setTimeout(connectSSE, 3000); };
 }
 
 // ── Events ────────────────────────────────────────────────────
