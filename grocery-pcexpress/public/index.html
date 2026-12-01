@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PC Express Cart</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* ── Tokens ─────────────────────────────────────────────────── */
+/* Layout: single-column centered list, sticky header */
+:root {
+  --bg:       #f8f9fa;
+  --surface:  #ffffff;
+  --border:   #e4e7ec;
+  --fg:       #111827;
+  --muted:    #6b7280;
+  --accent:   #16a34a;      /* grocery green */
+  --accent-s: #dcfce7;      /* light green tint */
+  --syncing:  #3b82f6;
+  --syncing-s:#dbeafe;
+  --failed:   #dc2626;
+  --failed-s: #fee2e2;
+  --pending-s:#f3f4f6;
+  --radius:   10px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:       #0f1117;
+    --surface:  #1a1d27;
+    --border:   #2a2f3d;
+    --fg:       #f1f5f9;
+    --muted:    #94a3b8;
+    --accent:   #22c55e;
+    --accent-s: #052e16;
+    --syncing:  #60a5fa;
+    --syncing-s:#1e3a5f;
+    --failed:   #f87171;
+    --failed-s: #450a0a;
+    --pending-s:#1e2130;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg:       #0f1117;
+  --surface:  #1a1d27;
+  --border:   #2a2f3d;
+  --fg:       #f1f5f9;
+  --muted:    #94a3b8;
+  --accent:   #22c55e;
+  --accent-s: #052e16;
+  --syncing:  #60a5fa;
+  --syncing-s:#1e3a5f;
+  --failed:   #f87171;
+  --failed-s: #450a0a;
+  --pending-s:#1e2130;
+  color-scheme: dark;
+}
+
+/* ── Reset ──────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--fg);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0;
+}
+
+/* ── Header ─────────────────────────────────────────────────── */
+header {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 14px;
+  max-width: 640px;
+  margin-inline: auto;
+  width: 100%;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 11;
+  background: var(--bg);
+}
+
+.logo {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.logo-mark svg { display: block; }
+
+#pce-status {
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--pending-s);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+#pce-status.ok { background: var(--accent-s); color: var(--accent); }
+#pce-status .dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ── Main layout ────────────────────────────────────────────── */
+main {
+  max-width: 640px;
+  margin-inline: auto;
+  padding-block: 20px 48px;
+}
+
+/* ── Add form ───────────────────────────────────────────────── */
+.add-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.add-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  font-size: 15px;
+  font-family: inherit;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--fg);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.add-form input:focus { border-color: var(--accent); }
+.add-form input::placeholder { color: var(--muted); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { opacity: 0.9; }
+.btn-ghost {
+  background: transparent;
+  color: var(--muted);
+  padding: 10px 10px;
+}
+.btn-ghost:hover { color: var(--fg); background: var(--pending-s); }
+
+/* ── Toolbar ────────────────────────────────────────────────── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.section-label {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sync-all-btn {
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.sync-all-btn.visible { opacity: 1; pointer-events: auto; }
+
+/* ── List ───────────────────────────────────────────────────── */
+#grocery-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.item-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  transition: opacity 0.2s;
+}
+
+.item-card.checked { opacity: 0.45; }
+
+/* Custom checkbox */
+.item-check-wrap {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.item-check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s, border-color 0.15s;
+  background: var(--surface);
+}
+
+.item-check:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.item-check:checked::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 9px;
+  border: 2px solid #fff;
+  border-top: none;
+  border-left: none;
+  transform: rotate(45deg) translateY(-1px);
+}
+
+/* Item body */
+.item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.item-name {
+  font-weight: 500;
+  font-size: 15px;
+  word-break: break-word;
+}
+
+.item-synced-name {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Status badge */
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 20px;
+  margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-badge.pending  { background: var(--pending-s); color: var(--muted); }
+.sync-badge.syncing  { background: var(--syncing-s); color: var(--syncing); }
+.sync-badge.synced   { background: var(--accent-s);  color: var(--accent); }
+.sync-badge.failed   { background: var(--failed-s);  color: var(--failed); cursor: help; }
+
+.sync-badge .badge-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.sync-badge.syncing .badge-dot {
+  animation: pulse-dot 1s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(0.7); }
+}
+
+/* Item actions */
+.item-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.item-btn {
+  width: 30px; height: 30px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.item-btn:hover { background: var(--pending-s); color: var(--fg); }
+.item-btn.retry:hover { color: var(--syncing); background: var(--syncing-s); }
+.item-btn.del:hover   { color: var(--failed);  background: var(--failed-s); }
+
+/* ── Empty state ────────────────────────────────────────────── */
+.empty-state {
+  text-align: center;
+  padding: 48px 24px;
+  color: var(--muted);
+}
+
+.empty-state svg { opacity: 0.3; margin-bottom: 12px; }
+.empty-state p { margin: 0; font-size: 14px; }
+
+/* ── Toast ──────────────────────────────────────────────────── */
+#toast {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 16px;
+  border-radius: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  white-space: nowrap;
+  z-index: 100;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-badge.syncing .badge-dot { animation: none; }
+  * { transition-duration: 0s !important; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-mark">
+      <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
+        <path d="M2 3h1.5l1.8 7.2a1 1 0 0 0 .97.8h5.5a1 1 0 0 0 .96-.73L14 6H4.5" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6.5" cy="13" r="1" fill="#fff"/>
+        <circle cx="11.5" cy="13" r="1" fill="#fff"/>
+      </svg>
+    </div>
+    PC Express List
+  </div>
+  <div id="pce-status">
+    <span class="dot"></span>
+    <span id="status-text">Checking…</span>
+  </div>
+</header>
+
+<main>
+  <form class="add-form" id="add-form">
+    <input
+      id="item-input"
+      type="text"
+      placeholder="Add item (e.g. 2% milk, sourdough bread…)"
+      autocomplete="off"
+      autocorrect="off"
+      spellcheck="false"
+    >
+    <button type="submit" class="btn btn-primary">Add</button>
+  </form>
+
+  <div class="toolbar">
+    <span class="section-label">Items</span>
+    <button class="sync-all-btn" id="sync-all-btn">Sync all to cart</button>
+  </div>
+
+  <ul id="grocery-list"></ul>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const listEl   = document.getElementById('grocery-list');
+const form     = document.getElementById('add-form');
+const input    = document.getElementById('item-input');
+const syncAllBtn = document.getElementById('sync-all-btn');
+const statusEl   = document.getElementById('pce-status');
+const statusText = document.getElementById('status-text');
+
+let items = [];
+
+// ── Helpers ───────────────────────────────────────────────────
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function icon(path, size = 16) {
+  return `<svg width="${size}" height="${size}" fill="none" viewBox="0 0 ${size} ${size}">${path}</svg>`;
+}
+
+const ICONS = {
+  retry: icon('<path d="M13.5 2.5A6.5 6.5 0 1 1 7 1M7 1l3 3M7 1 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'),
+  del:   icon('<path d="M3 4h10M6 4V2.5h4V4M5.5 4l.5 9h4l.5-9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'),
+};
+
+// ── Badge ─────────────────────────────────────────────────────
+
+function badgeFor(item) {
+  const { syncStatus, syncError, syncedProduct } = item;
+  if (syncStatus === 'synced') {
+    return `<span class="sync-badge synced"><span class="badge-dot"></span>Added to cart</span>`;
+  }
+  if (syncStatus === 'syncing') {
+    return `<span class="sync-badge syncing"><span class="badge-dot"></span>Syncing…</span>`;
+  }
+  if (syncStatus === 'failed') {
+    const tip = syncError ? ` title="${syncError.replace(/"/g, '&quot;')}"` : '';
+    return `<span class="sync-badge failed"${tip}><span class="badge-dot"></span>Failed</span>`;
+  }
+  return `<span class="sync-badge pending"><span class="badge-dot"></span>Not synced</span>`;
+}
+
+// ── Render ────────────────────────────────────────────────────
+
+function renderList() {
+  if (items.length === 0) {
+    listEl.innerHTML = `
+      <li class="empty-state">
+        <svg width="40" height="40" fill="none" viewBox="0 0 40 40">
+          <rect x="6" y="8" width="28" height="28" rx="4" stroke="currentColor" stroke-width="2"/>
+          <path d="M14 16h12M14 22h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <p>Your list is empty.<br>Add an item above to get started.</p>
+      </li>`;
+    syncAllBtn.classList.remove('visible');
+    return;
+  }
+
+  const hasPending = items.some(i => !i.checked && i.syncStatus !== 'synced');
+  syncAllBtn.classList.toggle('visible', hasPending);
+
+  listEl.innerHTML = items.map(item => `
+    <li class="item-card${item.checked ? ' checked' : ''}" data-id="${item.id}">
+      <div class="item-check-wrap">
+        <input type="checkbox" class="item-check" ${item.checked ? 'checked' : ''}
+          data-id="${item.id}" aria-label="Mark ${item.name} as done">
+      </div>
+      <div class="item-body">
+        <div class="item-name">${escHtml(item.name)}</div>
+        ${item.syncedProduct && item.syncedProduct !== item.name
+          ? `<div class="item-synced-name">${escHtml(item.syncedProduct)}</div>` : ''}
+        ${badgeFor(item)}
+      </div>
+      <div class="item-actions">
+        ${item.syncStatus !== 'synced' && item.syncStatus !== 'syncing'
+          ? `<button class="item-btn retry" data-id="${item.id}" title="Sync to PC Express cart">${ICONS.retry}</button>` : ''}
+        <button class="item-btn del" data-id="${item.id}" title="Remove">${ICONS.del}</button>
+      </div>
+    </li>
+  `).join('');
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Patch item in-place ───────────────────────────────────────
+
+function patchItem(updated) {
+  const idx = items.findIndex(i => i.id === updated.id);
+  if (idx !== -1) items[idx] = updated;
+  else items.push(updated);
+  renderList();
+}
+
+// ── API ───────────────────────────────────────────────────────
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+// ── SSE ───────────────────────────────────────────────────────
+
+function connectSSE() {
+  const es = new EventSource('/events');
+  es.addEventListener('connected',    () => {});
+  es.addEventListener('item-added',   e => { const d = JSON.parse(e.data); items.push(d); renderList(); });
+  es.addEventListener('item-updated', e => patchItem(JSON.parse(e.data)));
+  es.addEventListener('item-deleted', e => { const { id } = JSON.parse(e.data); items = items.filter(i => i.id !== id); renderList(); });
+  es.onerror = () => setTimeout(connectSSE, 3000);
+}
+
+// ── Events ────────────────────────────────────────────────────
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = input.value.trim();
+  if (!name) return;
+  input.value = '';
+  input.focus();
+  try {
+    await api('POST', '/api/items', { name });
+  } catch {
+    toast('Could not add item');
+  }
+});
+
+listEl.addEventListener('change', async e => {
+  const cb = e.target.closest('.item-check');
+  if (!cb) return;
+  const id = cb.dataset.id;
+  try { await api('PATCH', `/api/items/${id}`, { checked: cb.checked }); }
+  catch { cb.checked = !cb.checked; }
+});
+
+listEl.addEventListener('click', async e => {
+  const retryBtn = e.target.closest('.item-btn.retry');
+  const delBtn   = e.target.closest('.item-btn.del');
+
+  if (retryBtn) {
+    const id = retryBtn.dataset.id;
+    retryBtn.disabled = true;
+    try { await api('POST', `/api/items/${id}/sync`); }
+    catch { toast('Sync request failed'); retryBtn.disabled = false; }
+  }
+
+  if (delBtn) {
+    const id = delBtn.dataset.id;
+    items = items.filter(i => i.id !== id);
+    renderList();
+    try { await api('DELETE', `/api/items/${id}`); }
+    catch { toast('Could not delete item'); }
+  }
+});
+
+syncAllBtn.addEventListener('click', async () => {
+  syncAllBtn.disabled = true;
+  syncAllBtn.textContent = 'Syncing…';
+  try {
+    const { count } = await api('POST', '/api/sync-all');
+    if (count === 0) toast('Nothing to sync');
+  } catch { toast('Sync failed'); }
+  finally {
+    syncAllBtn.disabled = false;
+    syncAllBtn.textContent = 'Sync all to cart';
+  }
+});
+
+// ── Boot ──────────────────────────────────────────────────────
+
+(async () => {
+  try {
+    [items] = await Promise.all([
+      api('GET', '/api/items'),
+      api('GET', '/api/status').then(s => {
+        if (s.configured) {
+          statusEl.classList.add('ok');
+          statusText.textContent = 'PC Express connected';
+        } else {
+          statusText.textContent = 'No credentials';
+        }
+      }),
+    ]);
+  } catch {
+    statusText.textContent = 'Server offline';
+  }
+  renderList();
+  connectSSE();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+node_modules/
+.env
+grocery-list.json
+.pce-session.json
+debug-screenshots/
