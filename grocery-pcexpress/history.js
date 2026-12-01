@@ -41,6 +41,18 @@ function recordPurchase(term, productName) {
   flush();
 }
 
+/** Explicitly sets a preference (manual override or seed from order history). */
+function setPreference(term, productName, count) {
+  const key = normalise(term);
+  const prev = _history[key];
+  _history[key] = {
+    product: productName,
+    count: count ?? (prev?.count || 1),
+    lastAdded: prev?.lastAdded || new Date().toISOString(),
+  };
+  flush();
+}
+
 /** Removes the preference so the next sync picks fresh. */
 function clearPreference(term) {
   delete _history[normalise(term)];
@@ -51,4 +63,4 @@ function getAllPreferences() {
   return { ..._history };
 }
 
-module.exports = { getPreference, recordPurchase, clearPreference, getAllPreferences };
+module.exports = { getPreference, recordPurchase, setPreference, clearPreference, getAllPreferences };

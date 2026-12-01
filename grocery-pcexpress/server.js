@@ -130,9 +130,37 @@ app.get('/api/history', (_req, res) => {
   res.json(history.getAllPreferences());
 });
 
+app.put('/api/history/:term', (req, res) => {
+  const term    = decodeURIComponent(req.params.term);
+  const product = (req.body.product || '').trim();
+  if (!product) return res.status(400).json({ error: 'product required' });
+  history.setPreference(term, product);
+  broadcast('history-updated', history.getAllPreferences());
+  res.json({ ok: true });
+});
+
 app.delete('/api/history/:term', (req, res) => {
   history.clearPreference(decodeURIComponent(req.params.term));
+  broadcast('history-updated', history.getAllPreferences());
   res.json({ ok: true });
+});
+
+// ── Trigger order history scan ────────────────────────────────────────────────
+
+app.post('/api/scan-orders', (req, res) => {
+  res.json({ ok: true, message: 'Scan started — browser will open on this computer. Check the terminal for results.' });
+  const { execFile } = require('child_process');
+  execFile(process.execPath, [require('path').join(__dirname, 'scripts', 'scan-history.js'), '--auto'], {
+    env: { ...process.env },
+    cwd: __dirname,
+  }, (err, stdout, stderr) => {
+    if (err) {
+      console.error('[scan-orders] failed:', err.message);
+    } else {
+      console.log('[scan-orders] complete\n', stdout);
+      broadcast('history-updated', history.getAllPreferences());
+    }
+  });
 });
 
 // ── Google Home / IFTTT voice webhook ────────────────────────────────────────

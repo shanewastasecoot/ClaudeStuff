@@ -403,6 +403,106 @@ main {
 .empty-state svg { opacity: 0.3; margin-bottom: 12px; }
 .empty-state p { margin: 0; font-size: 14px; }
 
+/* ── Preferences panel ──────────────────────────────────────── */
+.prefs-section {
+  margin-top: 32px;
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+
+.prefs-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0;
+}
+
+.prefs-toggle .section-label { cursor: pointer; }
+
+.prefs-chevron {
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+.prefs-open .prefs-chevron { transform: rotate(180deg); }
+
+.prefs-body { display: none; margin-top: 12px; }
+.prefs-open .prefs-body { display: block; }
+
+.pref-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.pref-input {
+  padding: 7px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  border: 1.5px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--fg);
+  outline: none;
+  min-width: 0;
+}
+.pref-input:focus { border-color: var(--accent); }
+.pref-input::placeholder { color: var(--muted); }
+.pref-input[readonly] {
+  background: var(--pending-s);
+  cursor: default;
+  color: var(--muted);
+}
+
+.pref-count {
+  font-size: 11px;
+  color: var(--muted);
+  grid-column: 1 / -1;
+  padding-left: 2px;
+  margin-top: -4px;
+  margin-bottom: 2px;
+}
+
+.pref-add-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.prefs-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.btn-sm {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 7px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 0.15s;
+}
+.btn-sm:hover { opacity: 0.85; }
+.btn-sm-outline {
+  background: transparent;
+  border: 1.5px solid var(--border);
+  color: var(--fg);
+}
+.btn-sm-green {
+  background: var(--accent);
+  color: #fff;
+}
+
 /* ── Toast ──────────────────────────────────────────────────── */
 #toast {
   position: fixed;
@@ -467,6 +567,32 @@ main {
   </div>
 
   <ul id="grocery-list"></ul>
+
+  <!-- ── Preferences ───────────────────────────────────────── -->
+  <div class="prefs-section" id="prefs-section">
+    <div class="prefs-toggle" id="prefs-toggle">
+      <span class="section-label">Saved Preferences</span>
+      <svg class="prefs-chevron" width="16" height="16" fill="none" viewBox="0 0 16 16">
+        <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="prefs-body" id="prefs-body">
+      <div id="prefs-list"></div>
+      <div class="pref-add-row" id="pref-add-row">
+        <input class="pref-input" id="pref-new-term" placeholder="Search term (e.g. milk)">
+        <input class="pref-input" id="pref-new-product" placeholder="Product name (e.g. Beatrice 3.5%)">
+        <button class="item-btn" id="pref-add-btn" title="Add preference" style="width:34px;height:34px">
+          <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
+            <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="prefs-actions">
+        <button class="btn-sm btn-sm-outline" id="pref-scan-btn">Import from PC Express orders</button>
+      </div>
+      <p id="prefs-empty" style="color:var(--muted);font-size:13px;margin:8px 0 0"></p>
+    </div>
+  </div>
 </main>
 
 <div id="toast"></div>
@@ -604,10 +730,11 @@ async function api(method, path, body) {
 
 function connectSSE() {
   const es = new EventSource('/events');
-  es.addEventListener('connected',    () => {});
-  es.addEventListener('item-added',   e => { const d = JSON.parse(e.data); items.push(d); renderList(); });
-  es.addEventListener('item-updated', e => patchItem(JSON.parse(e.data)));
-  es.addEventListener('item-deleted', e => { const { id } = JSON.parse(e.data); items = items.filter(i => i.id !== id); renderList(); });
+  es.addEventListener('connected',       () => {});
+  es.addEventListener('item-added',      e => { const d = JSON.parse(e.data); items.push(d); renderList(); });
+  es.addEventListener('item-updated',    e => patchItem(JSON.parse(e.data)));
+  es.addEventListener('item-deleted',    e => { const { id } = JSON.parse(e.data); items = items.filter(i => i.id !== id); renderList(); });
+  es.addEventListener('history-updated', e => { prefs = JSON.parse(e.data); renderPrefs(); renderList(); });
   es.onerror = () => { es.close(); setTimeout(connectSSE, 3000); };
 }
 
@@ -682,12 +809,99 @@ syncAllBtn.addEventListener('click', async () => {
   }
 });
 
+// ── Preferences ───────────────────────────────────────────────
+
+let prefs = {};
+
+const prefsSection  = document.getElementById('prefs-section');
+const prefsToggle   = document.getElementById('prefs-toggle');
+const prefsList     = document.getElementById('prefs-list');
+const prefsEmpty    = document.getElementById('prefs-empty');
+const prefNewTerm   = document.getElementById('pref-new-term');
+const prefNewProd   = document.getElementById('pref-new-product');
+const prefAddBtn    = document.getElementById('pref-add-btn');
+const prefScanBtn   = document.getElementById('pref-scan-btn');
+
+prefsToggle.addEventListener('click', () => {
+  prefsSection.classList.toggle('prefs-open');
+});
+
+function renderPrefs() {
+  const entries = Object.entries(prefs).sort(([a], [b]) => a.localeCompare(b));
+  prefsEmpty.textContent = '';
+
+  if (entries.length === 0) {
+    prefsList.innerHTML = '';
+    prefsEmpty.textContent = 'No saved preferences yet. Add one above or run "npm run scan-history" to import from your PC Express order history.';
+    return;
+  }
+
+  prefsList.innerHTML = entries.map(([term, { product, count }]) => `
+    <div class="pref-row" data-term="${escHtml(term)}">
+      <input class="pref-input" readonly value="${escHtml(term)}" title="Search term">
+      <input class="pref-input pref-product-input" value="${escHtml(product)}" data-term="${escHtml(term)}" title="Preferred product — edit and press Enter to save">
+      <button class="item-btn del pref-del-btn" data-term="${escHtml(term)}" title="Remove preference" style="width:34px;height:34px">${ICONS.del}</button>
+    </div>
+    ${count > 1 ? `<div class="pref-count" style="grid-column:1/-1">Ordered ×${count}</div>` : ''}
+  `).join('');
+}
+
+prefsList.addEventListener('keydown', async e => {
+  const input = e.target.closest('.pref-product-input');
+  if (!input || e.key !== 'Enter') return;
+  const term = input.dataset.term;
+  const product = input.value.trim();
+  if (!product) return;
+  try {
+    await api('PUT', `/api/history/${encodeURIComponent(term)}`, { product });
+    toast('Preference saved');
+  } catch { toast('Could not save preference'); }
+});
+
+prefsList.addEventListener('click', async e => {
+  const delBtn = e.target.closest('.pref-del-btn');
+  if (!delBtn) return;
+  const term = delBtn.dataset.term;
+  try {
+    await api('DELETE', `/api/history/${encodeURIComponent(term)}`);
+    toast('Preference removed');
+  } catch { toast('Could not remove'); }
+});
+
+prefAddBtn.addEventListener('click', async () => {
+  const term    = prefNewTerm.value.trim();
+  const product = prefNewProd.value.trim();
+  if (!term || !product) { toast('Enter both a search term and a product name'); return; }
+  try {
+    await api('PUT', `/api/history/${encodeURIComponent(term)}`, { product });
+    prefNewTerm.value = '';
+    prefNewProd.value = '';
+    toast(`Preference saved for "${term}"`);
+    prefsSection.classList.add('prefs-open');
+  } catch { toast('Could not save'); }
+});
+
+prefScanBtn.addEventListener('click', async () => {
+  prefScanBtn.disabled = true;
+  prefScanBtn.textContent = 'Scanning… (browser will open)';
+  try {
+    const r = await api('POST', '/api/scan-orders');
+    toast(r.message || 'Scan complete — check the terminal for results');
+  } catch (err) {
+    toast('Scan failed — run  npm run scan-history  in the terminal instead');
+  } finally {
+    prefScanBtn.disabled = false;
+    prefScanBtn.textContent = 'Import from PC Express orders';
+  }
+});
+
 // ── Boot ──────────────────────────────────────────────────────
 
 (async () => {
   try {
-    [items] = await Promise.all([
+    [items, prefs] = await Promise.all([
       api('GET', '/api/items'),
+      api('GET', '/api/history'),
       api('GET', '/api/status').then(s => {
         if (s.configured) {
           statusEl.classList.add('ok');
@@ -701,6 +915,7 @@ syncAllBtn.addEventListener('click', async () => {
     statusText.textContent = 'Server offline';
   }
   renderList();
+  renderPrefs();
   connectSSE();
 })();
 </script>
