@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 require('dotenv').config();
 
+const history = require('./history');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = path.join(__dirname, 'grocery-list.json');
@@ -53,7 +55,11 @@ app.get('/events', (req, res) => {
 // ── REST API ─────────────────────────────────────────────────────────────────
 
 app.get('/api/items', (_req, res) => {
-  res.json(loadItems());
+  const items = loadItems().map(item => ({
+    ...item,
+    preference: history.getPreference(item.name),
+  }));
+  res.json(items);
 });
 
 app.post('/api/items', async (req, res) => {
@@ -118,6 +124,68 @@ app.get('/api/status', (_req, res) => {
   res.json({ configured });
 });
 
+// ── Purchase history ──────────────────────────────────────────────────────────
+
+app.get('/api/history', (_req, res) => {
+  res.json(history.getAllPreferences());
+});
+
+app.delete('/api/history/:term', (req, res) => {
+  history.clearPreference(decodeURIComponent(req.params.term));
+  res.json({ ok: true });
+});
+
+// ── Google Home / IFTTT voice webhook ────────────────────────────────────────
+// Accepts both POST (application/json body) and GET (?name=milk) so it works
+// with IFTTT's Webhooks service using either method.
+// Set WEBHOOK_TOKEN in .env to require ?token=... on every request.
+
+function checkWebhookToken(req, res) {
+  const expected = process.env.WEBHOOK_TOKEN;
+  if (!expected) return true;
+  const provided = req.query.token || req.headers['x-webhook-token'];
+  if (provided !== expected) {
+    res.status(401).json({ error: 'Invalid token' });
+    return false;
+  }
+  return true;
+}
+
+function handleVoiceAdd(name, res) {
+  name = (name || '').trim();
+  if (!name) return res.status(400).json({ error: 'Missing item name' });
+
+  const items = loadItems();
+  const item = {
+    id: Date.now().toString(),
+    name,
+    checked: false,
+    syncStatus: 'pending',
+    syncedProduct: null,
+    syncError: null,
+    addedAt: new Date().toISOString(),
+    source: 'voice',
+  };
+  items.push(item);
+  saveItems(items);
+  broadcast('item-added', { ...item, preference: history.getPreference(name) });
+  res.json({ ok: true, item });
+
+  if (process.env.PCE_EMAIL && process.env.PCE_PASSWORD) {
+    syncItem(item.id).catch(console.error);
+  }
+}
+
+app.post('/api/voice-add', (req, res) => {
+  if (!checkWebhookToken(req, res)) return;
+  handleVoiceAdd(req.body.name || req.body.item, res);
+});
+
+app.get('/api/voice-add', (req, res) => {
+  if (!checkWebhookToken(req, res)) return;
+  handleVoiceAdd(req.query.name || req.query.item, res);
+});
+
 // ── Sync logic ────────────────────────────────────────────────────────────────
 
 async function syncItem(itemId) {
@@ -154,10 +222,19 @@ async function syncItem(itemId) {
 // ── Start ─────────────────────────────────────────────────────────────────────
 
 app.listen(PORT, () => {
-  console.log(`\n  Grocery list → http://localhost:${PORT}\n`);
+  const url = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
+  console.log(`\n  Grocery list → ${url}\n`);
   if (!process.env.PCE_EMAIL) {
     console.log('  ⚠  No credentials found. Copy .env.example → .env and fill in PCE_EMAIL / PCE_PASSWORD.\n');
   } else {
     console.log('  ✓  PC Express credentials loaded. Items will auto-sync on add.\n');
+  }
+  console.log('  Google Home / IFTTT webhook:');
+  console.log(`    POST ${url}/api/voice-add  body: {"name":"<item>"}`);
+  console.log(`    GET  ${url}/api/voice-add?name=<item>`);
+  if (process.env.WEBHOOK_TOKEN) {
+    console.log(`    Token required: append ?token=${process.env.WEBHOOK_TOKEN} or set X-Webhook-Token header\n`);
+  } else {
+    console.log('    (no token required — set WEBHOOK_TOKEN in .env to secure it)\n');
   }
 });

@@ -8,6 +8,8 @@ const path = require('path');
 const fs = require('fs');
 require('dotenv').config();
 
+const history = require('./history');
+
 const SESSION_FILE = path.join(__dirname, '.pce-session.json');
 const DEBUG_DIR = path.join(__dirname, 'debug-screenshots');
 
@@ -197,34 +199,50 @@ async function _addToCartInner(itemName) {
     await page.waitForTimeout(1500);
     await debugScreenshot(page, `search-${itemName.replace(/\s+/g, '-')}`);
 
-    // Find first "Add to Cart" button on a product card.
-    // Avoid the overly broad aria-label*="Add" which matches wishlist/filter buttons.
-    const addButton = page
-      .locator(
-        'button:has-text("Add to Cart"), button:has-text("Add to cart"), ' +
-        '[data-testid*="add-to-cart"], [data-testid*="addToCart"], ' +
-        'button[aria-label*="Add to cart" i], button[aria-label*="Add to Cart" i]'
-      )
-      .first();
+    const ADD_BTN_SEL =
+      'button:has-text("Add to Cart"), button:has-text("Add to cart"), ' +
+      '[data-testid*="add-to-cart"], [data-testid*="addToCart"], ' +
+      'button[aria-label*="Add to cart" i], button[aria-label*="Add to Cart" i]';
 
-    await addButton.waitFor({ state: 'visible', timeout: 10000 });
+    // Wait for at least one result to appear
+    await page.locator(ADD_BTN_SEL).first().waitFor({ state: 'visible', timeout: 10000 });
 
-    // Try to get the product name from surrounding card
-    let productName = itemName;
-    try {
-      const card = addButton.locator(
-        'xpath=ancestor::*[contains(@class,"product") or contains(@class,"item") or contains(@class,"card")][1]'
-      );
-      const nameEl = card.locator(
-        '[data-testid*="product-name"], [class*="product-name"], [class*="item-name"], h2, h3'
-      ).first();
-      const text = await nameEl.innerText({ timeout: 2000 });
-      if (text.trim()) productName = text.trim();
-    } catch {}
+    // Collect all visible product names and their positions
+    const productNames = await page.evaluate((nameSels) => {
+      const sel = nameSels.split(',').map(s => s.trim()).join(',');
+      return Array.from(document.querySelectorAll(sel))
+        .map(el => el.textContent.trim())
+        .filter(Boolean);
+    }, '[data-testid*="product-name"], [class*="product-name"], [class*="product-title"], [class*="item-name"], h3');
+
+    // Choose which result to add: prefer the historically matched product
+    const pref = history.getPreference(itemName);
+    let chosenIndex = 0;
+
+    if (pref && productNames.length > 1) {
+      const scores = productNames.map(n => wordOverlapScore(pref.product, n));
+      const bestScore = Math.max(...scores);
+      if (bestScore >= 0.4) {
+        chosenIndex = scores.indexOf(bestScore);
+        console.log(`[PCE] Matched preferred product at index ${chosenIndex} (score ${bestScore.toFixed(2)}): ${productNames[chosenIndex]}`);
+      } else {
+        console.log(`[PCE] Preferred product "${pref.product}" not found in results (best score ${bestScore.toFixed(2)}), using first result`);
+      }
+    }
+
+    const allAddButtons = page.locator(ADD_BTN_SEL);
+    const addButton = allAddButtons.nth(chosenIndex);
+    await addButton.waitFor({ state: 'visible', timeout: 5000 });
+
+    // Get the actual product name that was chosen
+    let productName = productNames[chosenIndex] || itemName;
 
     await addButton.click();
     await page.waitForTimeout(1500);
     await debugScreenshot(page, `added-${itemName.replace(/\s+/g, '-')}`);
+
+    // Record for future syncs
+    history.recordPurchase(itemName, productName);
 
     await saveSession();
     console.log(`[PCE] Added to cart: ${productName}`);
@@ -232,6 +250,17 @@ async function _addToCartInner(itemName) {
   } finally {
     await page.close();
   }
+}
+
+/** Word overlap score (0–1) between two product name strings. */
+function wordOverlapScore(a, b) {
+  const words = s => new Set(s.toLowerCase().split(/[\s,./()-]+/).filter(w => w.length > 2));
+  const wa = words(a);
+  const wb = words(b);
+  if (wa.size === 0 || wb.size === 0) return 0;
+  let overlap = 0;
+  for (const w of wa) if (wb.has(w)) overlap++;
+  return overlap / Math.min(wa.size, wb.size);
 }
 
 async function closeBrowser() {

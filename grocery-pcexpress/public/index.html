@@ -362,8 +362,36 @@ main {
 }
 
 .item-btn:hover { background: var(--pending-s); color: var(--fg); }
-.item-btn.retry:hover { color: var(--syncing); background: var(--syncing-s); }
-.item-btn.del:hover   { color: var(--failed);  background: var(--failed-s); }
+.item-btn.retry:hover  { color: var(--syncing); background: var(--syncing-s); }
+.item-btn.del:hover    { color: var(--failed);  background: var(--failed-s); }
+.item-btn.reset:hover  { color: var(--muted);   background: var(--pending-s); }
+
+/* Preference hint on pending items */
+.item-pref {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+.item-pref-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inline error text on failed items */
+.sync-error-text {
+  font-size: 11.5px;
+  color: var(--failed);
+  margin-top: 3px;
+  opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* ── Empty state ────────────────────────────────────────────── */
 .empty-state {
@@ -470,23 +498,41 @@ function icon(path, size = 16) {
 const ICONS = {
   retry: icon('<path d="M13.5 2.5A6.5 6.5 0 1 1 7 1M7 1l3 3M7 1 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'),
   del:   icon('<path d="M3 4h10M6 4V2.5h4V4M5.5 4l.5 9h4l.5-9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'),
+  reset: icon('<path d="M11 5H7m0 0 2-2M7 5l2 2M5 11h4m0 0-2 2m2-2-2-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'),
 };
 
-// ── Badge ─────────────────────────────────────────────────────
+// ── Badge + sub-text ──────────────────────────────────────────
 
-function badgeFor(item) {
-  const { syncStatus, syncError, syncedProduct } = item;
+function itemSubContent(item) {
+  const { syncStatus, syncError, syncedProduct, preference, name } = item;
+  let html = '';
+
   if (syncStatus === 'synced') {
-    return `<span class="sync-badge synced"><span class="badge-dot"></span>Added to cart</span>`;
+    html += `<span class="sync-badge synced"><span class="badge-dot"></span>Added to cart</span>`;
+    if (syncedProduct && syncedProduct !== name) {
+      html += `<div class="item-synced-name">${escHtml(syncedProduct)}</div>`;
+    }
+  } else if (syncStatus === 'syncing') {
+    html += `<span class="sync-badge syncing"><span class="badge-dot"></span>Syncing…</span>`;
+  } else if (syncStatus === 'failed') {
+    html += `<span class="sync-badge failed"><span class="badge-dot"></span>Failed</span>`;
+    if (syncError) {
+      const short = syncError.length > 80 ? syncError.slice(0, 77) + '…' : syncError;
+      html += `<div class="sync-error-text">${escHtml(short)}</div>`;
+    }
+  } else {
+    // pending
+    html += `<span class="sync-badge pending"><span class="badge-dot"></span>Not synced</span>`;
+    if (preference?.product && preference.product !== name) {
+      html += `<div class="item-pref">
+        <span style="opacity:0.5">↳</span>
+        <span class="item-pref-name">${escHtml(preference.product)}</span>
+        <span style="opacity:0.5" title="Times ordered: ${preference.count || 1}">(×${preference.count || 1})</span>
+      </div>`;
+    }
   }
-  if (syncStatus === 'syncing') {
-    return `<span class="sync-badge syncing"><span class="badge-dot"></span>Syncing…</span>`;
-  }
-  if (syncStatus === 'failed') {
-    const tip = syncError ? ` title="${syncError.replace(/"/g, '&quot;')}"` : '';
-    return `<span class="sync-badge failed"${tip}><span class="badge-dot"></span>Failed</span>`;
-  }
-  return `<span class="sync-badge pending"><span class="badge-dot"></span>Not synced</span>`;
+
+  return html;
 }
 
 // ── Render ────────────────────────────────────────────────────
@@ -516,11 +562,11 @@ function renderList() {
       </div>
       <div class="item-body">
         <div class="item-name">${escHtml(item.name)}</div>
-        ${item.syncedProduct && item.syncedProduct !== item.name
-          ? `<div class="item-synced-name">${escHtml(item.syncedProduct)}</div>` : ''}
-        ${badgeFor(item)}
+        ${itemSubContent(item)}
       </div>
       <div class="item-actions">
+        ${item.syncStatus === 'synced'
+          ? `<button class="item-btn reset" data-id="${item.id}" data-name="${escHtml(item.name)}" title="Wrong product? Clear preference and re-sync">${ICONS.reset}</button>` : ''}
         ${item.syncStatus !== 'synced' && item.syncStatus !== 'syncing'
           ? `<button class="item-btn retry" data-id="${item.id}" title="Sync to PC Express cart">${ICONS.retry}</button>` : ''}
         <button class="item-btn del" data-id="${item.id}" title="Remove">${ICONS.del}</button>
@@ -590,6 +636,7 @@ listEl.addEventListener('change', async e => {
 
 listEl.addEventListener('click', async e => {
   const retryBtn = e.target.closest('.item-btn.retry');
+  const resetBtn = e.target.closest('.item-btn.reset');
   const delBtn   = e.target.closest('.item-btn.del');
 
   if (retryBtn) {
@@ -597,6 +644,20 @@ listEl.addEventListener('click', async e => {
     retryBtn.disabled = true;
     try { await api('POST', `/api/items/${id}/sync`); }
     catch { toast('Sync request failed'); retryBtn.disabled = false; }
+  }
+
+  if (resetBtn) {
+    const id   = resetBtn.dataset.id;
+    const name = resetBtn.dataset.name;
+    resetBtn.disabled = true;
+    try {
+      await api('DELETE', `/api/history/${encodeURIComponent(name)}`);
+      await api('POST', `/api/items/${id}/sync`);
+      toast('Preference cleared — re-syncing with fresh search');
+    } catch {
+      toast('Could not reset preference');
+      resetBtn.disabled = false;
+    }
   }
 
   if (delBtn) {

@@ -1,5 +1,6 @@
 node_modules/
 .env
 grocery-list.json
+purchase-history.json
 .pce-session.json
 debug-screenshots/
