@@ -1,9 +1,15 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PC Express Cart</title>
+<title>Kitchen</title>
+<meta name="theme-color" content="#16a34a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kitchen">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
 /* ── Tokens ─────────────────────────────────────────────────── */
@@ -135,6 +141,12 @@ body::before {
 }
 
 #pce-status.ok { background: var(--accent-s); color: var(--accent); }
+#pce-status.ok, #pce-status.paused { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+#pce-status.paused { background: #fef3c7; color: #b45309; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #pce-status.paused { background: #422006; color: #fbbf24; }
+}
+:root[data-theme="dark"] #pce-status.paused { background: #422006; color: #fbbf24; }
 #pce-status .dot {
   width: 6px; height: 6px;
   border-radius: 50%;
@@ -382,6 +394,36 @@ main {
   white-space: nowrap;
 }
 
+/* Duplicate guard: held look-alike entries + cart check */
+.sync-badge.held { background: #fef3c7; color: #b45309; }
+.dup-text { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.dup-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.dup-btn { border: 1px solid var(--border); background: var(--surface, transparent); color: var(--fg); border-radius: 8px;
+  font: inherit; font-size: 12.5px; font-weight: 500; padding: 5px 10px; cursor: pointer; }
+.dup-btn.primary { background: #b45309; border-color: #b45309; color: #fff; }
+.dup-warn { font-size: 11.5px; color: #b45309; margin-top: 3px; }
+#cart-check { margin: 0 0 10px; }
+.cc-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.cc-card { border: 1px solid #f59e0b; background: #fffbeb; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.cc-card h3 { margin: 0 0 6px; font-size: 14px; color: #92400e; }
+.cc-dup { padding: 7px 0; border-top: 1px solid #fde68a; }
+.cc-dup:first-of-type { border-top: none; }
+.cc-dup b { font-size: 13.5px; color: var(--fg); }
+.cc-line { font-size: 12.5px; color: var(--fg); margin-top: 2px; }
+.cc-line .st { font-weight: 600; }
+.cc-note { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.cc-foot { font-size: 12px; color: #92400e; margin-top: 6px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sync-badge.held { background: #422006; color: #fbbf24; }
+  :root:not([data-theme="light"]) .cc-card { background: #2a1d05; border-color: #a16207; }
+  :root:not([data-theme="light"]) .cc-card h3, :root:not([data-theme="light"]) .cc-foot, :root:not([data-theme="light"]) .dup-warn { color: #fbbf24; }
+  :root:not([data-theme="light"]) .cc-dup { border-color: #713f12; }
+}
+:root[data-theme="dark"] .sync-badge.held { background: #422006; color: #fbbf24; }
+:root[data-theme="dark"] .cc-card { background: #2a1d05; border-color: #a16207; }
+:root[data-theme="dark"] .cc-card h3, :root[data-theme="dark"] .cc-foot, :root[data-theme="dark"] .dup-warn { color: #fbbf24; }
+:root[data-theme="dark"] .cc-dup { border-color: #713f12; }
+
 /* Inline error text on failed items */
 .sync-error-text {
   font-size: 11.5px;
@@ -528,6 +570,7 @@ main {
   * { transition-duration: 0s !important; }
 }
 </style>
+<link rel="stylesheet" href="/kitchen.css?v=9">
 </head>
 <body>
 
@@ -535,20 +578,19 @@ main {
   <div class="logo">
     <div class="logo-mark">
       <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
-        <path d="M2 3h1.5l1.8 7.2a1 1 0 0 0 .97.8h5.5a1 1 0 0 0 .96-.73L14 6H4.5" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="6.5" cy="13" r="1" fill="#fff"/>
-        <circle cx="11.5" cy="13" r="1" fill="#fff"/>
+        <path d="M3 7.5h10v4.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5ZM2 7.5h12M5.5 5c0-1.2.6-1.6.6-2.6M8 5c0-1.2.6-1.6.6-2.6M10.5 5c0-1.2.6-1.6.6-2.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     </div>
-    PC Express List
+    <span id="page-name">Kitchen</span>
   </div>
-  <div id="pce-status">
+  <div id="pce-status" role="button" tabindex="0">
     <span class="dot"></span>
     <span id="status-text">Checking…</span>
   </div>
 </header>
 
 <main>
+ <section class="view" id="view-list" hidden>
   <form class="add-form" id="add-form">
     <input
       id="item-input"
@@ -563,8 +605,11 @@ main {
 
   <div class="toolbar">
     <span class="section-label">Items</span>
-    <button class="sync-all-btn" id="sync-all-btn">Sync all to cart</button>
+    <a class="prices-link" href="#/prices">💲 Prices &amp; savings</a>
+    <button class="sync-all-btn" id="sync-all-btn">Retry failed</button>
   </div>
+
+  <div id="cart-check"></div>
 
   <ul id="grocery-list"></ul>
 
@@ -588,13 +633,47 @@ main {
         </button>
       </div>
       <div class="prefs-actions">
-        <button class="btn-sm btn-sm-outline" id="pref-scan-btn">Import from PC Express orders</button>
+        <button class="btn-sm btn-sm-outline" id="pref-scan-btn" hidden>Import from PC Express orders</button>
       </div>
       <p id="prefs-empty" style="color:var(--muted);font-size:13px;margin:8px 0 0"></p>
     </div>
   </div>
+ </section>
+ <section class="view" id="view-recipes" hidden></section>
+ <section class="view" id="view-recipe" hidden></section>
+ <section class="view" id="view-edit" hidden></section>
+ <section class="view" id="view-pantry" hidden></section>
+ <section class="view" id="view-cook" hidden></section>
+ <section class="view" id="view-ideas" hidden></section>
+ <section class="view" id="view-plan" hidden></section>
+ <section class="view" id="view-prices" hidden></section>
+ <section class="view" id="view-costco" hidden></section>
 </main>
 
+<nav class="tabbar" aria-label="Sections">
+  <a class="tab" href="#/list" data-tab="list">
+    <svg fill="none" viewBox="0 0 24 24"><path d="M3 4h2l2.4 10.2a1.5 1.5 0 0 0 1.46 1.15h8.1a1.5 1.5 0 0 0 1.45-1.1L20.5 8H6.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.4" fill="currentColor"/><circle cx="17" cy="19.5" r="1.4" fill="currentColor"/></svg>
+    List<span class="tab-badge" id="list-badge" hidden></span>
+  </a>
+  <a class="tab" href="#/recipes" data-tab="recipes">
+    <svg fill="none" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7.5h6M9 11h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Recipes
+  </a>
+  <a class="tab" href="#/plan" data-tab="plan">
+    <svg fill="none" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-12ZM4 10h16M8.5 3v4M15.5 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8.5" cy="14" r="1.2" fill="currentColor"/><circle cx="12" cy="14" r="1.2" fill="currentColor"/></svg>
+    Plan
+  </a>
+  <a class="tab" href="#/pantry" data-tab="pantry">
+    <svg fill="none" viewBox="0 0 24 24"><path d="M7 3.5h10M8 3.5v2.2c0 .5-.3 1-.7 1.3A4 4 0 0 0 6 10.2V19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8.8a4 4 0 0 0-1.3-3.2 1.7 1.7 0 0 1-.7-1.3V3.5M6 12h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Pantry
+  </a>
+  <a class="tab" href="#/costco" data-tab="costco">
+    <svg fill="none" viewBox="0 0 24 24"><path d="M3 10.5 12 4l9 6.5M5 9v11h14V9M9 20v-6h6v6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Costco
+  </a>
+</nav>
+
+<div id="timer-tray" hidden></div>
 <div id="toast"></div>
 
 <script>
@@ -631,33 +710,52 @@ const ICONS = {
 
 function itemSubContent(item) {
   const { syncStatus, syncError, syncedProduct, preference, name } = item;
+  const STORE = { superstore: 'Superstore', walmart: 'Walmart' };
+  const st = item.cartStore || item.store;
+  const known = STORE[st];
+  const cart = known ? `${known} cart` : 'cart';
   let html = '';
 
+  if (syncStatus === 'held') {
+    const d = item.dupOf || {};
+    const where = d.status === 'synced' ? `already in the ${STORE[d.store] || ''} cart`.replace('the  cart', 'cart')
+      : 'already queued';
+    html += `<span class="sync-badge held"><span class="badge-dot"></span>Already on the list?</span>`;
+    html += `<div class="dup-text">Looks like \u201c${escHtml(d.name || '')}\u201d, ${where}${d.product ? ` (${escHtml(d.product)})` : ''}. Not sent to a cart yet.</div>`;
+    html += `<div class="dup-actions"><button type="button" class="dup-btn primary" data-dup-add="${item.id}">Add anyway</button><button type="button" class="dup-btn" data-dup-del="${item.id}">Remove</button></div>`;
+    return html;
+  }
   if (syncStatus === 'synced') {
-    html += `<span class="sync-badge synced"><span class="badge-dot"></span>Added to cart</span>`;
-    if (syncedProduct && syncedProduct !== name) {
-      html += `<div class="item-synced-name">${escHtml(syncedProduct)}</div>`;
-    }
+    html += `<span class="sync-badge synced"><span class="badge-dot"></span>Added to ${cart}</span>`;
+    if (syncedProduct && syncedProduct !== name) html += `<div class="item-synced-name">${escHtml(syncedProduct)}</div>`;
+    if (item.alreadyInCart) html += `<div class="dup-warn">\u26a0\ufe0f Was already in the cart${typeof item.alreadyInCart === 'number' ? `, now ${item.alreadyInCart}` : ''}. Check you want both.</div>`;
   } else if (syncStatus === 'syncing') {
-    html += `<span class="sync-badge syncing"><span class="badge-dot"></span>Syncing…</span>`;
+    html += `<span class="sync-badge syncing"><span class="badge-dot"></span>${known ? `Adding to ${cart}` : 'Comparing prices'}\u2026</span>`;
   } else if (syncStatus === 'failed') {
-    html += `<span class="sync-badge failed"><span class="badge-dot"></span>Failed</span>`;
+    html += `<span class="sync-badge failed"><span class="badge-dot"></span>${known ? `${known}: failed` : 'Failed'}</span>`;
     if (syncError) {
-      const short = syncError.length > 80 ? syncError.slice(0, 77) + '…' : syncError;
+      const short = syncError.length > 80 ? syncError.slice(0, 77) + '\u2026' : syncError;
       html += `<div class="sync-error-text">${escHtml(short)}</div>`;
     }
+  } else if (!known) {
+    html += `<span class="sync-badge pending"><span class="badge-dot"></span>Waiting to compare prices</span>`;
   } else {
-    // pending
-    html += `<span class="sync-badge pending"><span class="badge-dot"></span>Not synced</span>`;
-    if (preference?.product && preference.product !== name) {
-      html += `<div class="item-pref">
-        <span style="opacity:0.5">↳</span>
-        <span class="item-pref-name">${escHtml(preference.product)}</span>
-        <span style="opacity:0.5" title="Times ordered: ${preference.count || 1}">(×${preference.count || 1})</span>
-      </div>`;
+    html += `<span class="sync-badge pending"><span class="badge-dot"></span>Queued for ${cart}</span>`;
+    const pref = st === 'walmart' ? null : preference;
+    if (pref?.product && pref.product !== name) {
+      html += `<div class="item-pref"><span style="opacity:0.5">\u21b3</span><span class="item-pref-name">${escHtml(pref.product)}</span><span style="opacity:0.5" title="Times ordered: ${pref.count || 1}">(\u00d7${pref.count || 1})</span></div>`;
     }
   }
-
+  if (syncStatus !== 'synced' && !item.checked) {
+    const label = item.storeMode === 'auto' ? '\u2696\ufe0f Cheapest' : (STORE[item.storeMode] || 'Store');
+    html += ` <button type="button" class="store-chip" data-store-item="${item.id}" aria-label="Choose store">${label} \u25be</button>`;
+  }
+  const c = item.compare;
+  if (c && c.superstore != null && c.walmart != null) {
+    html += `<div class="item-compare">Superstore $${c.superstore.toFixed(2)} \u00b7 Walmart $${c.walmart.toFixed(2)} \u2014 ${escHtml(c.reason)}</div>`;
+  } else if (c && c.reason) {
+    html += `<div class="item-compare">${escHtml(c.reason)}</div>`;
+  }
   return html;
 }
 
@@ -677,8 +775,8 @@ function renderList() {
     return;
   }
 
-  const hasPending = items.some(i => !i.checked && i.syncStatus !== 'synced');
-  syncAllBtn.classList.toggle('visible', hasPending);
+  const hasFailed = items.some(i => !i.checked && i.syncStatus === 'failed');
+  syncAllBtn.classList.toggle('visible', hasFailed);
 
   listEl.innerHTML = items.map(item => `
     <li class="item-card${item.checked ? ' checked' : ''}" data-id="${item.id}">
@@ -688,13 +786,14 @@ function renderList() {
       </div>
       <div class="item-body">
         <div class="item-name">${escHtml(item.name)}</div>
+        ${item.note ? `<div class="item-note">${escHtml(item.note)}</div>` : ''}
         ${itemSubContent(item)}
       </div>
       <div class="item-actions">
         ${item.syncStatus === 'synced'
-          ? `<button class="item-btn reset" data-id="${item.id}" data-name="${escHtml(item.name)}" title="Wrong product? Clear preference and re-sync">${ICONS.reset}</button>` : ''}
-        ${item.syncStatus !== 'synced' && item.syncStatus !== 'syncing'
-          ? `<button class="item-btn retry" data-id="${item.id}" title="Sync to PC Express cart">${ICONS.retry}</button>` : ''}
+          ? `<button class="item-btn reset" data-id="${item.id}" data-name="${escHtml(item.name)}" title="Wrong product? Clear preference and queue again">${ICONS.reset}</button>` : ''}
+        ${item.syncStatus === 'failed'
+          ? `<button class="item-btn retry" data-id="${item.id}" title="Queue for cart again">${ICONS.retry}</button>` : ''}
         <button class="item-btn del" data-id="${item.id}" title="Remove">${ICONS.del}</button>
       </div>
     </li>
@@ -726,7 +825,89 @@ async function api(method, path, body) {
   return res.json();
 }
 
+// ── Pause cart fill (while checking out) ─────────────────────
+
+let fillOn = false;      // the scheduled Claude task fills the carts
+let pauseState = null;
+let pauseEndTimer = null;
+
+function renderPause(p) {
+  pauseState = p;
+  if (!fillOn) return;
+  const paused = !!(p && p.paused && Date.parse(p.until) > Date.now());
+  statusEl.classList.toggle('ok', !paused);
+  statusEl.classList.toggle('paused', paused);
+  statusEl.setAttribute('aria-pressed', paused ? 'true' : 'false');
+  statusText.textContent = paused
+    ? `Paused till ${new Date(p.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · Resume`
+    : 'Cart fill on · Pause';
+  statusEl.title = paused
+    ? 'Tap to let the cart fill run again now'
+    : 'Tap to pause cart fill for 1 hour while you check out';
+  clearTimeout(pauseEndTimer);
+  if (paused) pauseEndTimer = setTimeout(() => renderPause({ paused: false }), Date.parse(p.until) - Date.now() + 1000);
+}
+
+async function togglePause() {
+  if (!fillOn) return;
+  const wasPaused = statusEl.classList.contains('paused');
+  try {
+    const p = await api('POST', '/api/pause', { minutes: wasPaused ? 0 : 60 });
+    renderPause(p);
+    toast(wasPaused ? 'Cart fill back on'
+      : p.busy ? 'Paused for 1 hour. A run is adding an item now and stops after it.'
+      : 'Cart fill paused for 1 hour');
+  } catch {
+    toast('Could not change cart fill');
+  }
+}
+statusEl.addEventListener('click', togglePause);
+statusEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePause(); }
+});
+
 // ── SSE ───────────────────────────────────────────────────────
+
+// ── Cart check: duplicates across the two carts ─────────────────
+const cartCheckEl = document.getElementById('cart-check');
+let cartCheck = null;
+function ccTime(iso) {
+  const d = new Date(iso);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return (sameDay ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ') + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function renderCartCheck(c) {
+  if (c) cartCheck = c;
+  c = cartCheck;
+  if (!c) { cartCheckEl.innerHTML = ''; return; }
+  const ST = { superstore: 'Superstore', walmart: 'Walmart' };
+  let html = '';
+  if (c.dups && c.dups.length) {
+    html += `<div class="cc-card"><h3>\u26a0\ufe0f Possible duplicates in your carts</h3>`;
+    for (const d of c.dups) {
+      html += `<div class="cc-dup"><b>${escHtml(d.title)}</b>`;
+      for (const l of d.lines) html += `<div class="cc-line"><span class="st">${ST[l.store] || l.store}:</span> ${escHtml(l.name)}${l.quantity > 1 ? ` \u00d7${l.quantity}` : ''}</div>`;
+      if (d.note) html += `<div class="cc-note">${escHtml(d.note)}</div>`;
+      html += `<div class="dup-actions"><button type="button" class="dup-btn" data-cc-dismiss="${escHtml(d.key)}">Not a duplicate</button></div></div>`;
+    }
+    html += `<div class="cc-foot">Remove the extra in the store\u2019s app before you check out. Checked ${ccTime(c.at)}.</div></div>`;
+  }
+  const errs = Object.entries(c.carts || {}).filter(([, v]) => v.error).map(([k]) => ST[k]);
+  let status;
+  if (c.pending) status = c.paused ? 'Cart check waits until cart fill is resumed' : 'Checking both carts on the next run (within ~15 min)\u2026';
+  else if (c.at) status = c.dups && c.dups.length ? '' : '\u2705 No duplicates in your carts \u00b7 ' + `checked ${ccTime(c.at)}` + (errs.length ? ` (couldn\u2019t read ${errs.join(' or ')})` : '');
+  else status = 'Carts not checked yet';
+  html += `<div class="cc-bar"><span>${status}</span>${c.pending ? '' : '<button type="button" class="dup-btn" id="cc-request">\ud83d\uded2 Check carts for duplicates</button>'}</div>`;
+  cartCheckEl.innerHTML = html;
+}
+cartCheckEl.addEventListener('click', async e => {
+  const req = e.target.closest('#cc-request');
+  const dis = e.target.closest('[data-cc-dismiss]');
+  try {
+    if (req) { req.disabled = true; renderCartCheck(await api('POST', '/api/cart-check/request')); toast('Both carts get checked on the next run'); }
+    if (dis) { dis.disabled = true; renderCartCheck(await api('POST', '/api/cart-check/dismiss', { key: dis.dataset.ccDismiss })); }
+  } catch { toast('Could not reach the app'); if (req) req.disabled = false; if (dis) dis.disabled = false; }
+});
 
 function connectSSE() {
   const es = new EventSource('/events');
@@ -734,7 +915,10 @@ function connectSSE() {
   es.addEventListener('item-added',      e => { const d = JSON.parse(e.data); items.push(d); renderList(); });
   es.addEventListener('item-updated',    e => patchItem(JSON.parse(e.data)));
   es.addEventListener('item-deleted',    e => { const { id } = JSON.parse(e.data); items = items.filter(i => i.id !== id); renderList(); });
+  es.addEventListener('pause-updated',   e => { renderPause(JSON.parse(e.data)); api('GET', '/api/cart-check').then(renderCartCheck).catch(() => {}); });
+  es.addEventListener('cart-check-updated', e => renderCartCheck(JSON.parse(e.data)));
   es.addEventListener('history-updated', e => { prefs = JSON.parse(e.data); renderPrefs(); renderList(); });
+  if (window.onKitchenSSE) window.onKitchenSSE(es);
   es.onerror = () => { es.close(); setTimeout(connectSSE, 3000); };
 }
 
@@ -762,6 +946,21 @@ listEl.addEventListener('change', async e => {
 });
 
 listEl.addEventListener('click', async e => {
+  const dupAdd = e.target.closest('[data-dup-add]');
+  const dupDel = e.target.closest('[data-dup-del]');
+  if (dupAdd) {
+    dupAdd.disabled = true;
+    try { await api('POST', `/api/items/${dupAdd.dataset.dupAdd}/not-duplicate`); toast('Queued \u2014 it goes in the cart on the next run'); }
+    catch { toast('Could not queue item'); dupAdd.disabled = false; }
+    return;
+  }
+  if (dupDel) {
+    const id = dupDel.dataset.dupDel;
+    items = items.filter(i => i.id !== id);
+    renderList();
+    try { await api('DELETE', `/api/items/${id}`); } catch { toast('Could not delete item'); }
+    return;
+  }
   const retryBtn = e.target.closest('.item-btn.retry');
   const resetBtn = e.target.closest('.item-btn.reset');
   const delBtn   = e.target.closest('.item-btn.del');
@@ -769,8 +968,8 @@ listEl.addEventListener('click', async e => {
   if (retryBtn) {
     const id = retryBtn.dataset.id;
     retryBtn.disabled = true;
-    try { await api('POST', `/api/items/${id}/sync`); }
-    catch { toast('Sync request failed'); retryBtn.disabled = false; }
+    try { await api('POST', `/api/items/${id}/sync`); toast('Queued — it goes in the cart on the next run'); }
+    catch { toast('Could not queue item'); retryBtn.disabled = false; }
   }
 
   if (resetBtn) {
@@ -780,7 +979,7 @@ listEl.addEventListener('click', async e => {
     try {
       await api('DELETE', `/api/history/${encodeURIComponent(name)}`);
       await api('POST', `/api/items/${id}/sync`);
-      toast('Preference cleared — re-syncing with fresh search');
+      toast('Preference cleared — queued again with a fresh search');
     } catch {
       toast('Could not reset preference');
       resetBtn.disabled = false;
@@ -798,14 +997,14 @@ listEl.addEventListener('click', async e => {
 
 syncAllBtn.addEventListener('click', async () => {
   syncAllBtn.disabled = true;
-  syncAllBtn.textContent = 'Syncing…';
+  syncAllBtn.textContent = 'Queuing…';
   try {
-    const { count } = await api('POST', '/api/sync-all');
-    if (count === 0) toast('Nothing to sync');
-  } catch { toast('Sync failed'); }
+    await api('POST', '/api/sync-all');
+    toast('Failed items queued again');
+  } catch { toast('Could not queue items'); }
   finally {
     syncAllBtn.disabled = false;
-    syncAllBtn.textContent = 'Sync all to cart';
+    syncAllBtn.textContent = 'Retry failed';
   }
 });
 
@@ -832,7 +1031,7 @@ function renderPrefs() {
 
   if (entries.length === 0) {
     prefsList.innerHTML = '';
-    prefsEmpty.textContent = 'No saved preferences yet. Add one above or run "npm run scan-history" to import from your PC Express order history.';
+    prefsEmpty.textContent = 'No saved preferences yet. Add one above, or ask Claude to read your Superstore order history.';
     return;
   }
 
@@ -905,7 +1104,8 @@ prefScanBtn.addEventListener('click', async () => {
       api('GET', '/api/status').then(s => {
         if (s.configured) {
           statusEl.classList.add('ok');
-          statusText.textContent = 'PC Express connected';
+          statusText.textContent = s.mode === 'claude' ? 'Cart fill on' : 'PC Express connected';
+          if (s.mode === 'claude') { fillOn = true; renderPause(s.pause); }
         } else {
           statusText.textContent = 'No credentials';
         }
@@ -916,8 +1116,10 @@ prefScanBtn.addEventListener('click', async () => {
   }
   renderList();
   renderPrefs();
+  api('GET', '/api/cart-check').then(renderCartCheck).catch(() => {});
   connectSSE();
 })();
 </script>
+<script src="/kitchen.js?v=11"></script>
 </body>
 </html>

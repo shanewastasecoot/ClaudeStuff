@@ -3,7 +3,7 @@
  * Logs in once, persists the session, then searches and adds items to cart.
  */
 
-const { chromium } = require('playwright');
+const { firefox } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 require('dotenv').config();
@@ -22,9 +22,8 @@ let _loginInProgress = null;
 
 async function getBrowser() {
   if (!_browser) {
-    _browser = await chromium.launch({
+    _browser = await firefox.launch({
       headless: process.env.PCE_HEADED !== 'true',
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
     });
   }
   return _browser;
@@ -40,8 +39,6 @@ async function getContext() {
 
     _context = await browser.newContext({
       storageState,
-      userAgent:
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       viewport: { width: 1280, height: 900 },
       locale: 'en-CA',
     });
