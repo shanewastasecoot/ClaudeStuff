@@ -11,7 +11,7 @@
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
-const { chromium } = require('playwright');
+const { firefox } = require('playwright');
 const fs   = require('fs');
 const rl   = require('readline');
 
@@ -72,10 +72,9 @@ async function scrapeOrderHistory() {
   }
 
   console.log('\nLaunching browser…');
-  const browser = await chromium.launch({ headless: false }); // headed so you can see/handle any prompts
+  const browser = await firefox.launch({ headless: false }); // headed so you can see/handle any prompts
   const context = await browser.newContext({
     storageState: fs.existsSync(SESSION_FILE) ? SESSION_FILE : undefined,
-    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     viewport: { width: 1280, height: 900 },
     locale: 'en-CA',
   });
